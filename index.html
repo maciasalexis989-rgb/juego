@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+
+  <head>
+    <meta charset="UTF-8">
+    <title>Untitled</title>
+    <link rel="stylesheet" href="./style.css">
+
+  </head>
+    
+  <body>
+  <!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Mario Math: Versión Final Centrada</title>
+    <script src="https://cdn.jsdelivr.net/npm/phaser@3.60.0/dist/phaser-arcade-physics.min.js"></script>
+    <style>
+        body { margin: 0; background: #000; overflow: hidden; font-family: 'Arial', sans-serif; }
+        
+        /* Capa de Game Over - AHORA CENTRA TODO AUTOMÁTICAMENTE */
+        #game-over-screen {
+            display: none; /* Se activa al morir */
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            z-index: 999999;
+            color: white;
+            
+            /* ESTO ES LO QUE CENTRA EL BOTÓN Y EL TEXTO */
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            pointer-events: all;
+        }
+
+        #btn-reiniciar {
+            padding: 20px 60px;
+            font-size: 30px;
+            background: #27ae60;
+            color: white;
+            border: 4px solid #fff;
+            border-radius: 15px;
+            cursor: pointer;
+            font-weight: bold;
+            box-shadow: 0 8px #1e7e34;
+            margin-top: 20px; /* Espacio respecto al texto */
+        }
+
+        #btn-reiniciar:hover { background: #2ecc71; }
+
+        #hud {
+            position: fixed; top: 20px; left: 20px;
+            color: #f1c40f; font-size: 30px; font-weight: bold;
+            z-index: 1000; text-shadow: 2px 2px #000;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="hud">ESTRELLAS: 0 / 3</div>
+
+    <div id="game-over-screen">
+        <h1 id="msg-final" style="font-size: 60px; margin: 0;">GAME OVER</h1>
+        <button id="btn-reiniciar" onclick="window.location.reload(true);">REINTENTAR AHORA</button>
+    </div>
+
+    <script>
+        const config = {
+            type: Phaser.AUTO,
+            width: 800, height: 600,
+            physics: { default: 'arcade', arcade: { gravity: { y: 1100 } } },
+            scene: { preload, create, update }
+        };
+
+        const game = new Phaser.Game(config);
+        let player, platforms, questionBlocks, enemies, stars, goal, cursors;
+        let isGameOver = false, isAnswering = false, starsCollected = 0;
+        let stats = { jump: -750, speed: 320 };
+
+        function preload() {
+            this.load.image('sky', 'https://labs.phaser.io/assets/skies/space3.png');
+            this.load.image('ground', 'https://labs.phaser.io/assets/sprites/platform.png');
+            this.load.image('block', 'https://labs.phaser.io/assets/sprites/box-item-filled.png');
+            this.load.image('mario', 'https://labs.phaser.io/assets/sprites/phaser-dude.png');
+            this.load.image('enemy', 'https://labs.phaser.io/assets/sprites/blue_ball.png');
+            this.load.image('star', 'https://labs.phaser.io/assets/demos/cyberpunk/star.png');
+            this.load.image('goal', 'https://labs.phaser.io/assets/sprites/fuji.png');
+        }
+
+        function create() {
+            const w = 5000;
+            this.physics.world.setBounds(0, 0, w, 600);
+            for (let x = 0; x < w; x += 800) this.add.image(x, 300, 'sky').setOrigin(0, 0.5);
+
+            platforms = this.physics.add.staticGroup();
+            for (let x = 0; x < w; x += 400) platforms.create(x, 585, 'ground').setOrigin(0, 0).refreshBody();
+            
+            const coords = [700, 1600, 2600, 3600, 4400];
+            coords.forEach(x => {
+                platforms.create(x, 430, 'ground').setScale(0.5).refreshBody();
+                platforms.create(x + 200, 300, 'ground').setScale(0.5).refreshBody();
+                platforms.create(x + 400, 170, 'ground').setScale(0.5).refreshBody();
+            });
+
+            questionBlocks = this.physics.add.staticGroup();
+            [500, 1300, 2400, 3400, 4100].forEach(x => {
+                questionBlocks.create(x, 330, 'block');
+            });
+
+            stars = this.physics.add.group();
+            [1200, 2800, 4600].forEach(x => {
+                let s = stars.create(x, 100, 'star');
+                s.setBounceY(0.4).setCollideWorldBounds(true);
+            });
+
+            enemies = this.physics.add.group();
+            for (let x = 950; x < w; x += 850) {
+                enemies.create(x, 500, 'enemy').setBounce(1).setCollideWorldBounds(true).setVelocityX(-200);
+            }
+
+            goal = this.physics.add.staticSprite(4900, 500, 'goal').setScale(0.8);
+
+            player = this.physics.add.sprite(100, 450, 'mario').setCollideWorldBounds(true);
+            this.cameras.main.setBounds(0, 0, w, 600).startFollow(player);
+
+            this.physics.add.collider(player, platforms);
+            this.physics.add.collider(stars, platforms);
+            this.physics.add.collider(enemies, platforms);
+            
+            this.physics.add.overlap(player, stars, (p, s) => {
+                s.disableBody(true, true);
+                starsCollected++;
+                document.getElementById('hud').innerText = `ESTRELLAS: ${starsCollected} / 3`;
+            });
+
+            this.physics.add.collider(player, questionBlocks, (p, b) => {
+                if (p.body.touching.up) {
+                    isAnswering = true; p.setVelocity(0);
+                    setTimeout(() => {
+                        let n1 = Math.floor(Math.random()*10), n2 = Math.floor(Math.random()*10);
+                        let a = prompt(`Pregunta: ${n1} + ${n2}?`);
+                        b.disableBody(true, true);
+                        if (parseInt(a) === (n1+n2)) {
+                            const r = Math.floor(Math.random()*2);
+                            if(r === 0) { stats.jump = -1100; p.setTint(0x00ff00); }
+                            else { stats.speed = 600; p.setTint(0xffff00); }
+                        } else {
+                            stats = { jump: -750, speed: 320 }; p.clearTint();
+                        }
+                        isAnswering = false;
+                    }, 50);
+                }
+            });
+
+            this.physics.add.overlap(player, enemies, (p, e) => {
+                if (p.body.velocity.y > 0 && !p.body.touching.down) {
+                    e.destroy(); p.setVelocityY(-400);
+                } else {
+                    terminar("GAME OVER", "#e74c3c");
+                }
+            });
+
+            this.physics.add.overlap(player, goal, () => {
+                if(starsCollected >= 3) terminar("¡VICTORIA!", "#f1c40f");
+            });
+
+            cursors = this.input.keyboard.createCursorKeys();
+        }
+
+        function update() {
+            if (isGameOver || isAnswering) return;
+            if (cursors.left.isDown) player.setVelocityX(-stats.speed);
+            else if (cursors.right.isDown) player.setVelocityX(stats.speed);
+            else player.setVelocityX(0);
+            if (cursors.up.isDown && player.body.touching.down) player.setVelocityY(stats.jump);
+
+            enemies.children.iterate(e => {
+                if (e && e.body.blocked.left) e.setVelocityX(200);
+                if (e && e.body.blocked.right) e.setVelocityX(-200);
+            });
+        }
+
+        // FUNCIÓN CORREGIDA PARA CENTRADO PERFECTO
+        function terminar(msg, color) {
+            isGameOver = true;
+            game.scene.scenes[0].physics.pause();
+            const screen = document.getElementById('game-over-screen');
+            document.getElementById('msg-final').innerText = msg;
+            document.getElementById('msg-final').style.color = color;
+            
+            // Usamos 'flex' para que las reglas de centrado del CSS funcionen
+            screen.style.display = 'flex';
+        }
+    </script>
+</body>
+</html>
+    <script  src="./script.js"></script>
+
+  </body>
+  
+</html>
